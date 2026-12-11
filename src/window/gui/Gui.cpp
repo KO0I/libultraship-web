@@ -277,7 +277,7 @@ bool Gui::SupportsViewports() {
     }
 #endif
 
-#if defined(__ANDROID__) || defined(__IOS__)
+#if defined(__ANDROID__) || defined(__IOS__) || defined(__EMSCRIPTEN__)
     return false;
 #endif
 

@@ -1,4 +1,8 @@
 #include <stdio.h>
+#ifdef __EMSCRIPTEN__
+#include <emscripten/html5.h>
+#include <stdexcept>
+#endif
 
 #if defined(ENABLE_OPENGL) || defined(__APPLE__)
 
@@ -342,6 +346,10 @@ void GfxWindowBackendSDL2::Init(const char* gameName, const char* gfxApiName, bo
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 4);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
+#elif defined(__EMSCRIPTEN__)
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
 #endif
 
 #ifdef _WIN32
@@ -394,10 +402,26 @@ void GfxWindowBackendSDL2::Init(const char* gameName, const char* gfxApiName, bo
             SetFullscreenImpl(true, false);
         }
 
+#ifdef __EMSCRIPTEN__
+        // SDL EGL bypasses the C WebGL TLS used by threaded upload wrappers.
+        EmscriptenWebGLContextAttributes attributes;
+        emscripten_webgl_init_context_attributes(&attributes);
+        attributes.majorVersion = 2;
+        attributes.alpha = false;
+        attributes.depth = true;
+        attributes.stencil = true;
+        attributes.explicitSwapControl = true;
+        attributes.proxyContextToMainThread = EMSCRIPTEN_WEBGL_CONTEXT_PROXY_ALWAYS;
+        const auto handle = emscripten_webgl_create_context("#canvas", &attributes);
+        if (handle <= 0 || emscripten_webgl_make_context_current(handle) != EMSCRIPTEN_RESULT_SUCCESS) {
+            throw std::runtime_error("Failed to initialize the browser WebGL 2 context");
+        }
+        mCtx = reinterpret_cast<SDL_GLContext>(static_cast<intptr_t>(handle));
+#else
         mCtx = SDL_GL_CreateContext(mWnd);
-
         SDL_GL_MakeCurrent(mWnd, mCtx);
         SDL_GL_SetSwapInterval(mVsyncEnabled ? 1 : 0);
+#endif
 
         window_impl.Opengl = { mWnd, mCtx };
     } else {
@@ -678,12 +702,20 @@ void GfxWindowBackendSDL2::SwapBuffersBegin() {
 
     if (mVsyncEnabled != nextVsyncEnabled) {
         mVsyncEnabled = nextVsyncEnabled;
+#ifndef __EMSCRIPTEN__
         SDL_GL_SetSwapInterval(mVsyncEnabled ? 1 : 0);
         SDL_RenderSetVSync(mRenderer, mVsyncEnabled ? 1 : 0);
+#endif
     }
 
     SyncFramerateWithTime();
+#ifdef __EMSCRIPTEN__
+    if (emscripten_webgl_commit_frame() != EMSCRIPTEN_RESULT_SUCCESS) {
+        throw std::runtime_error("Browser WebGL frame presentation failed");
+    }
+#else
     SDL_GL_SwapWindow(mWnd);
+#endif
 }
 
 void GfxWindowBackendSDL2::SwapBuffersEnd() {
@@ -715,7 +747,11 @@ bool GfxWindowBackendSDL2::IsRunning() {
 
 void GfxWindowBackendSDL2::Destroy() {
     // TODO: destroy _any_ resources used by SDL
+#ifdef __EMSCRIPTEN__
+    emscripten_webgl_destroy_context(static_cast<EMSCRIPTEN_WEBGL_CONTEXT_HANDLE>(reinterpret_cast<intptr_t>(mCtx)));
+#else
     SDL_GL_DeleteContext(mCtx);
+#endif
     SDL_DestroyWindow(mWnd);
     SDL_DestroyRenderer(mRenderer);
     SDL_Quit();

@@ -521,11 +521,13 @@ void GfxRenderingAPIOGL::ShaderGetInfo(struct ShaderProgram* prg, uint8_t* numIn
 GLuint GfxRenderingAPIOGL::NewTexture() {
     GLuint ret;
     glGenTextures(1, &ret);
+    textures[ret] = {};
     return ret;
 }
 
 void GfxRenderingAPIOGL::DeleteTexture(uint32_t texID) {
     glDeleteTextures(1, &texID);
+    textures.erase(texID);
 }
 
 void GfxRenderingAPIOGL::SelectTexture(int tile, GLuint texture_id) {
@@ -652,7 +654,7 @@ void GfxRenderingAPIOGL::DrawTriangles(float buf_vbo[], size_t buf_vbo_len, size
 }
 
 void GfxRenderingAPIOGL::Init() {
-#ifndef __linux__
+#if !defined(__linux__) && !defined(__EMSCRIPTEN__)
     glewInit();
 #endif
 

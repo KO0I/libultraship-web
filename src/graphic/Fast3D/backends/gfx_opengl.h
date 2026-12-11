@@ -1,6 +1,8 @@
 #ifdef ENABLE_OPENGL
 #pragma once
 
+#include <unordered_map>
+
 #include "gfx_rendering_api.h"
 #include "../interpreter.h"
 
@@ -101,12 +103,13 @@ class GfxRenderingAPIOGL final : public GfxRenderingAPI {
     void SetPerDrawUniforms();
 
     struct TextureInfo {
-        uint16_t width;
-        uint16_t height;
-        uint16_t filtering;
-    } textures[1024];
+        uint16_t width = 0;
+        uint16_t height = 0;
+        uint16_t filtering = 0;
+    };
+    std::unordered_map<GLuint, TextureInfo> textures;
 
-    GLuint mCurrentTextureIds[SHADER_MAX_TEXTURES];
+    GLuint mCurrentTextureIds[SHADER_MAX_TEXTURES] = {};
     uint8_t mCurrentTile;
 
     std::map<std::pair<uint64_t, uint32_t>, ShaderProgram> mShaderProgramPool;
